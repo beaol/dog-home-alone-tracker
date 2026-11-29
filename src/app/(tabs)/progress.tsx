@@ -8,6 +8,7 @@ import { analyseHistory, recommend, roundDuration, sortAttempts, stressOnset } f
 import { formatDateTime, formatDuration } from '../../lib/format';
 import { useStore } from '../../lib/store';
 import { useTheme } from '../../lib/theme';
+import { startOf, type StartKind } from '../../lib/types';
 
 type Range = 14 | 30 | 'all';
 
@@ -17,19 +18,23 @@ export default function ProgressScreen() {
   const params = useLocalSearchParams<{ view?: string }>();
   const view = params.view === 'forecast' ? 'forecast' : 'history';
   const [range, setRange] = useState<Range>(14);
+  const [track, setTrack] = useState<StartKind>('warm');
   const sorted = useMemo(() => sortAttempts(data.attempts), [data.attempts]);
   const rec = useMemo(
-    () => recommend(data.attempts, new Date(), data.dogName, engineOptions),
-    [data.attempts, data.dogName, engineOptions],
+    () => recommend(data.attempts, new Date(), data.dogName, { ...engineOptions, track }),
+    [data.attempts, data.dogName, engineOptions, track],
   );
-  const shown = range === 'all' ? sorted : sorted.slice(-range);
+  const trackSorted = sorted.filter((a) => startOf(a) === track);
+  const shown = range === 'all' ? trackSorted : trackSorted.slice(-range);
 
-  const calm = sorted.filter((a) => stressOnset(a) === null);
-  const bestCalm = calm.reduce((m, a) => Math.max(m, a.durationSec), 0);
-  const last10 = sorted.slice(-10);
+  const level = (k: StartKind) => {
+    const raw = analyseHistory(sorted.filter((a) => startOf(a) === k)).comfort;
+    return raw === null ? null : roundDuration(raw, 'down');
+  };
+  const warmLevel = level('warm');
+  const coldLevel = level('cold');
+  const last10 = trackSorted.slice(-10);
   const calmRate = last10.length ? Math.round((last10.filter((a) => stressOnset(a) === null).length / last10.length) * 100) : 0;
-  const rawComfort = analyseHistory(sorted).comfort;
-  const comfort = rawComfort === null ? null : roundDuration(rawComfort, 'down');
 
   return (
     <Screen>
@@ -47,20 +52,28 @@ export default function ProgressScreen() {
       ) : (
       <>
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-        <Stat label="Calm level now" value={comfort !== null ? formatDuration(comfort) : '–'} />
-        <Stat label="Longest calm" value={bestCalm ? formatDuration(bestCalm) : '–'} />
-        <Stat label="Calm, last 10" value={last10.length ? `${calmRate}%` : '–'} />
-        <Stat label="Attempts" value={String(sorted.length)} />
+        <Stat label="Calm level after warm-ups" value={warmLevel !== null ? formatDuration(warmLevel) : '–'} />
+        <Stat label="Calm level cold" value={coldLevel !== null ? formatDuration(coldLevel) : '–'} />
+        <Stat label={`Calm, last 10 ${track === 'cold' ? 'cold' : 'after warm-ups'}`} value={last10.length ? `${calmRate}%` : '–'} />
+        <Stat label="Absences logged" value={String(sorted.length)} />
       </View>
 
       <Card>
-        <H2>Time alone per attempt</H2>
+        <H2>Time alone per absence</H2>
+        <Row>
+          <Chip label="After warm-ups" selected={track === 'warm'} onPress={() => setTrack('warm')} />
+          <Chip label="Cold" selected={track === 'cold'} onPress={() => setTrack('cold')} />
+        </Row>
         <Row>
           {([14, 30, 'all'] as Range[]).map((r) => (
             <Chip key={String(r)} label={r === 'all' ? 'All' : `Last ${r}`} selected={range === r} onPress={() => setRange(r)} />
           ))}
         </Row>
-        {shown.length ? <ProgressChart key={String(range)} attempts={shown} nextTarget={rec.targetSec} /> : <Body muted>No attempts yet.</Body>}
+        {shown.length ? (
+          <ProgressChart key={`${track}-${range}`} attempts={shown} nextTarget={rec.targetSec} />
+        ) : (
+          <Body muted>{track === 'cold' ? 'No cold absences logged yet.' : 'No absences after warm-ups logged yet.'}</Body>
+        )}
       </Card>
 
       <Card>
@@ -78,6 +91,13 @@ export default function ProgressScreen() {
                 <Text style={{ color: t.text, fontWeight: '600', fontSize: 15 }}>{formatDateTime(a.startedAt)}</Text>
                 <Text style={{ color: t.text, fontWeight: '700', fontSize: 15 }}>{formatDuration(a.durationSec)}</Text>
               </View>
+              <Text style={{ color: t.textSecondary, fontSize: 13 }}>
+                {startOf(a) === 'cold'
+                  ? 'Cold'
+                  : a.warmups?.length
+                    ? `After ${a.warmups.length} warm-up${a.warmups.length > 1 ? 's' : ''}: ${a.warmups.map((w) => formatDuration(w.durationSec)).join(', ')}`
+                    : 'After warm-ups'}
+              </Text>
               <Text style={{ color: onset === null ? t.goodText : t.criticalText, fontSize: 14 }}>
                 {onset === null ? '✓ Calm' : `⚠ ${a.events.length} sign(s), first at ${formatDuration(onset)}`}
               </Text>

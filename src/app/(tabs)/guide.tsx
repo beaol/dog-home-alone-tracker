@@ -48,9 +48,20 @@ const PRINCIPLES: { title: string; items: Reason[] }[] = [
     ],
   },
   {
-    title: '6. Get help when needed',
+    title: '6. Warm-ups and cold absences',
+    items: [
+      { text: 'Warm-ups (a few short absences before the main one) are a normal part of specialist programs. How many a dog needs is “very dog dependent”, and DeMartini adds or drops warm-ups as part of adjusting the plan.', basis: 'source', sources: ['naismith-warmups', 'demartini-regress'] },
+      { text: 'For many dogs the departure itself is the hard part: panic “may start as soon as their human signals in any way that they may leave.” A dog can handle a long absence after warm-ups but not the same absence cold.', basis: 'source', sources: ['overall'] },
+      { text: 'The app tracks two limits: after warm-ups and cold. Each uses the same rules for increasing and stepping back, based only on its own absences. Logs from before this feature count as after warm-ups; you can change any of them in History.', basis: 'app', sources: [] },
+      { text: 'The cold step: one short cold absence at the start of each training day, before any warm-ups. With no cold history it starts at 25% of the warmed-up level (1–5 min). Stress in the cold absence ends training for that day. You can switch it off in Settings.', basis: 'app', sources: ['vca'] },
+      { text: 'Real-life absences without warm-ups count as cold. Keep them shorter than the cold calm level, or do warm-ups first.', basis: 'source', sources: ['aspca'] },
+    ],
+  },
+  {
+    title: '7. Get help when needed',
     items: [
       { text: 'If stress signs keep coming, get earlier each time, or include continuous howling or scratching at the door, talk to your vet or a qualified behaviour professional.', basis: 'source', sources: ['aspca', 'rspca', 'vca'] },
+      { text: 'Ask your vet about medication if progress keeps slipping back. In controlled double-blind studies, medication sped up recovery compared with training alone.', basis: 'source', sources: ['overall'] },
     ],
   },
 ];

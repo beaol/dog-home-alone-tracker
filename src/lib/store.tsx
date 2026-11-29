@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EngineOptions } from './engine';
-import type { AppData, Attempt, LiveSession } from './types';
+import type { AppData, Attempt, LiveSession, Sitting, WarmUp } from './types';
 
 const KEY = 'dog-home-alone-tracker/v1';
 
@@ -14,6 +14,11 @@ interface Store {
   deleteAttempt: (id: string) => void;
   setDogName: (name: string) => void;
   setRestDays: (on: boolean) => void;
+  setColdStep: (on: boolean) => void;
+  /** Warm-ups recorded in the current sitting (before the main absence) */
+  addWarmup: (w: WarmUp) => void;
+  removeWarmup: (id: string) => void;
+  clearSitting: () => void;
   /** Options for the recommendation engine, from the user's settings */
   engineOptions: EngineOptions;
   completeOnboarding: (dogName: string, attempts: Attempt[]) => void;
@@ -23,6 +28,14 @@ interface Store {
 }
 
 const Ctx = createContext<Store | null>(null);
+
+/** Warm-ups only belong to the next main absence for this long */
+export const SITTING_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+export function activeWarmups(sitting: Sitting | null | undefined, now: Date = new Date()): WarmUp[] {
+  if (!sitting) return [];
+  return now.getTime() - Date.parse(sitting.startedAt) < SITTING_MAX_AGE_MS ? sitting.warmups : [];
+}
 
 export function parseBackup(json: string): AppData {
   const raw = JSON.parse(json);
@@ -35,6 +48,12 @@ export function parseBackup(json: string): AppData {
       durationSec: a.durationSec,
       events: Array.isArray(a.events) ? a.events : [],
       notes: typeof a.notes === 'string' ? a.notes : undefined,
+      start: a.start === 'cold' || a.start === 'warm' ? a.start : undefined,
+      warmups: Array.isArray(a.warmups)
+        ? a.warmups
+            .filter((w: any) => w && typeof w.durationSec === 'number')
+            .map((w: any) => ({ id: String(w.id ?? Math.random()), durationSec: w.durationSec, events: Array.isArray(w.events) ? w.events : [] }))
+        : undefined,
     }));
   return {
     version: 1,
@@ -42,7 +61,9 @@ export function parseBackup(json: string): AppData {
     onboarded: true,
     attempts,
     live: null,
+    sitting: null,
     restDays: raw.restDays === false ? false : undefined,
+    coldStep: raw.coldStep === false ? false : undefined,
   };
 }
 
@@ -83,7 +104,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
       deleteAttempt: (id) => setData((d) => ({ ...d, attempts: d.attempts.filter((x) => x.id !== id) })),
       setDogName: (dogName) => setData((d) => ({ ...d, dogName })),
       setRestDays: (restDays) => setData((d) => ({ ...d, restDays })),
-      engineOptions: { restDays: data.restDays !== false },
+      setColdStep: (coldStep) => setData((d) => ({ ...d, coldStep })),
+      addWarmup: (w) =>
+        setData((d) => {
+          // Start a new sitting if there is none, or the old one has expired
+          const current = activeWarmups(d.sitting).length ? d.sitting! : { startedAt: new Date().toISOString(), warmups: [] };
+          return { ...d, sitting: { ...current, warmups: [...current.warmups, w] } };
+        }),
+      removeWarmup: (id) =>
+        setData((d) => (d.sitting ? { ...d, sitting: { ...d.sitting, warmups: d.sitting.warmups.filter((w) => w.id !== id) } } : d)),
+      clearSitting: () => setData((d) => ({ ...d, sitting: null })),
+      engineOptions: { restDays: data.restDays !== false, coldStep: data.coldStep !== false },
       completeOnboarding: (dogName, attempts) => setData((d) => ({ ...d, dogName, attempts, onboarded: true })),
       setLive: (live) => setData((d) => ({ ...d, live })),
       replaceAll: (next) => setData(next),

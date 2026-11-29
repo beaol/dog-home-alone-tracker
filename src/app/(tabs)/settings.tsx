@@ -14,14 +14,15 @@ function confirmAction(msg: string, onYes: () => void) {
 }
 
 export default function SettingsScreen() {
-  const { data, setDogName, setRestDays, replaceAll, reset } = useStore();
+  const { data, setDogName, setRestDays, setColdStep, replaceAll, reset } = useStore();
   const restDaysOn = data.restDays !== false;
+  const coldStepOn = data.coldStep !== false;
   const t = useTheme();
   const [name, setName] = useState(data.dogName);
   const [msg, setMsg] = useState<string | null>(null);
 
   const exportBackup = async () => {
-    const json = JSON.stringify({ ...data, live: null, exportedAt: new Date().toISOString() }, null, 2);
+    const json = JSON.stringify({ ...data, live: null, sitting: null, exportedAt: new Date().toISOString() }, null, 2);
     const filename = `home-alone-backup-${new Date().toISOString().slice(0, 10)}.json`;
     if (Platform.OS !== 'web') return;
     const file = new File([json], filename, { type: 'application/json' });
@@ -91,6 +92,25 @@ export default function SettingsScreen() {
           {restDaysOn
             ? 'On: after 5 training days in a week, the app plans 2 days off. Malena DeMartini trains 5 days a week with 2 days off and says rest helps the dog keep what it has learned.'
             : 'Off: the app plans sessions every day. The rest of the pacing still applies (a few minutes between absences, about 30 minutes of training a day, and stopping for the day after stress signs). DeMartini recommends 2 days off a week, so watch for signs of fatigue or regression.'}
+        </Body>
+      </Card>
+
+      <Card>
+        <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+          <View style={{ flex: 1 }}>
+            <H2>Cold step</H2>
+          </View>
+          <Switch
+            accessibilityLabel="Plan a cold absence each training day"
+            value={coldStepOn}
+            onValueChange={setColdStep}
+            trackColor={{ true: t.accent, false: t.border }}
+          />
+        </Row>
+        <Body muted>
+          {coldStepOn
+            ? 'On: each training day starts with one short cold absence (no warm-ups), built up step by step. Then do warm-ups and the main absence as usual.'
+            : 'Off: the app only plans the main absence after warm-ups. Cold absences you log are still tracked.'}
         </Body>
       </Card>
 

@@ -6,7 +6,7 @@
  * exact number. Reasons are tagged with `basis: 'source' | 'app'` so the UI can
  * show the difference honestly.
  */
-import { KIND_LABEL, type Attempt } from './types';
+import { KIND_LABEL, startOf, type Attempt, type StartKind } from './types';
 import type { SourceId } from './sources';
 import { formatDuration } from './format';
 
@@ -261,7 +261,20 @@ export function analyseHistory(sorted: Attempt[]): HistoryState {
 export interface EngineOptions {
   /** DeMartini's 5 training days / 2 days off per week. Default on. */
   restDays?: boolean;
+  /** Plan a short cold absence at the start of each training day. Default on. */
+  coldStep?: boolean;
+  /**
+   * Which limit to plan for: absences started cold, or after warm-ups. The history for the
+   * duration is taken from that track only; rest days and "stop for today" use all absences.
+   * Undefined = all absences as one track.
+   */
+  track?: StartKind;
 }
+
+/** Without any cold history, the first cold absence is this share of the warmed-up level (app rule). */
+export const COLD_START_SHARE = 0.25;
+export const COLD_START_MIN = MIN;
+export const COLD_START_MAX = 5 * MIN;
 
 export function recommend(
   attemptsIn: Attempt[],
@@ -270,9 +283,48 @@ export function recommend(
   options: EngineOptions = {},
 ): Recommendation {
   const dog = dogName.trim() || 'your dog';
-  const attempts = sortAttempts(attemptsIn);
+  const all = sortAttempts(attemptsIn);
+  const track = options.track;
+  const attempts = track ? all.filter((a) => startOf(a) === track) : all;
+  const useRestDays = options.restDays !== false;
   const reasons: Reason[] = [];
   const warnings: Reason[] = [];
+
+  if (!attempts.length && track === 'cold') {
+    // ---- no cold absences logged yet: start well below the warmed-up level ----
+    const warmComfort = analyseHistory(all.filter((a) => startOf(a) === 'warm')).comfort;
+    const target = roundDuration(
+      Math.min(COLD_START_MAX, Math.max(COLD_START_MIN, (warmComfort ?? COLD_START_MIN) * COLD_START_SHARE)),
+      'down',
+    );
+    const w = nextSessionTime([], all, now, target, dog, useRestDays, true);
+    return {
+      kind: 'start',
+      targetSec: target,
+      comfortSec: null,
+      previousSec: null,
+      headline: 'Start the cold ladder',
+      reasons: [
+        r(
+          'Veterinary behaviourist Karen Overall: for many dogs “leaving is not the problem. The problem is the panic and that may start as soon as their human signals in any way that they may leave.” Without warm-ups, the departure itself is the hard part, so it gets its own training.',
+          'source',
+          'overall',
+        ),
+        r(
+          `No cold absences are logged yet. The app starts at ${Math.round(COLD_START_SHARE * 100)}% of ${dog}’s calm level after warm-ups${warmComfort ? ` (${formatDuration(warmComfort)})` : ''}, at least 1 and at most 5 minutes, so the first cold absences are very likely to go well. After that, the cold limit grows with the same rules as the main absence.`,
+          'app',
+          'aspca',
+        ),
+      ],
+      earliestNext: w.earliest,
+      waitHeadline: w.headline,
+      waitReasons: w.reasons,
+      restDay: w.restDay,
+      repsLeftToday: w.repsLeftToday,
+      warnings: [],
+      daysSinceLast: null,
+    };
+  }
 
   if (!attempts.length) {
     const target = MIN;
@@ -298,9 +350,9 @@ export function recommend(
 
   const h = analyseHistory(attempts);
   const last = attempts[attempts.length - 1];
-  const lastEnd = attemptEnd(last);
   const lastOnset = stressOnset(last);
-  const daysSinceLast = (now.getTime() - lastEnd.getTime()) / DAY_MS;
+  // A break is measured from the last training of any kind, not just this track
+  const daysSinceLast = (now.getTime() - attemptEnd(all[all.length - 1]).getTime()) / DAY_MS;
   const comfort = roundDuration(h.comfort ?? last.durationSec, 'down');
 
   let kind: RecKind;
@@ -516,7 +568,7 @@ export function recommend(
   }
 
   // ---- when to do the next session ----
-  const w = nextSessionTime(attempts, now, target, lastOnset !== null, dog, options.restDays !== false);
+  const w = nextSessionTime(attempts, all, now, target, dog, useRestDays, track === 'cold');
 
   const headline =
     kind === 'stepBack'
@@ -552,33 +604,47 @@ export function recommend(
   };
 }
 
+/**
+ * @param trackSorted absences of the track being planned (spacing and daily budget)
+ * @param all every absence (rest days, and "stop for today" after stress in any absence)
+ * @param onePerDay the cold step: at most one a day
+ */
 function nextSessionTime(
-  sorted: Attempt[],
+  trackSorted: Attempt[],
+  all: Attempt[],
   now: Date,
   target: number,
-  lastStressed: boolean,
   dog: string,
   useRestDays: boolean,
+  onePerDay = false,
 ) {
-  const last = sorted[sorted.length - 1];
-  const lastEnd = attemptEnd(last);
+  const lastAll = all[all.length - 1];
+  const stressedToday = !!lastAll && stressOnset(lastAll) !== null && sameDay(attemptEnd(lastAll), now);
+  const last = trackSorted[trackSorted.length - 1];
+  const lastEnd = last ? attemptEnd(last) : null;
   const reasons: Reason[] = [];
-  const trainedDays = new Set(sorted.map((a) => dayKey(new Date(a.startedAt))));
-  const todayAttempts = sorted.filter((a) => sameDay(new Date(a.startedAt), now));
+  const trainedDays = new Set(all.map((a) => dayKey(new Date(a.startedAt))));
+  const todayAttempts = trackSorted.filter((a) => sameDay(new Date(a.startedAt), now));
   const todayTotal = todayAttempts.reduce((s, a) => s + a.durationSec, 0);
   let repsLeftToday = 0;
 
   let earliest: Date;
-  if (lastStressed && sameDay(lastEnd, now)) {
+  if (stressedToday) {
     earliest = startOfDay(addDays(now, 1));
     reasons.push(
       r(
-        `${dog} showed stress signs in the last session, so stop for today. VCA: “If you notice distress at any point in training, it is important to discontinue these exercises.” Try again tomorrow at the shorter duration, once ${dog} is fully relaxed.`,
+        `${dog} showed stress signs in the last absence, so stop for today. VCA: “If you notice distress at any point in training, it is important to discontinue these exercises.” Try again tomorrow at the shorter duration, once ${dog} is fully relaxed.`,
         'source',
         'vca',
       ),
     );
-  } else if (sameDay(lastEnd, now)) {
+  } else if (onePerDay && todayAttempts.length) {
+    earliest = startOfDay(addDays(now, 1));
+    reasons.push(r('One cold absence a day, at the start of the session. Today’s is done.', 'app'));
+  } else if (onePerDay) {
+    earliest = now;
+    repsLeftToday = 1;
+  } else if (lastEnd && sameDay(lastEnd, now)) {
     const fitsBudget = target < DAILY_TRAINING_BUDGET && todayTotal + target <= DAILY_TRAINING_BUDGET;
     if (fitsBudget) {
       earliest = new Date(Math.max(now.getTime(), lastEnd.getTime() + MIN_WAIT_BETWEEN_REPS * 1000));
@@ -657,7 +723,12 @@ export interface ForecastSession {
   at: Date;
   targetSec: number;
   kind: RecKind;
+  /** 'cold' = the day's cold step, 'warm' = a main absence after warm-ups */
+  track: StartKind;
 }
+
+/** Time assumed for warm-ups between the cold step and the main absence, in the forecast. */
+const FORECAST_WARMUP_GAP = 15 * MIN;
 export interface ForecastDay {
   date: Date;
   sessions: ForecastSession[];
@@ -687,10 +758,13 @@ export function forecast(
   const out: ForecastDay[] = Array.from({ length: days }, (_, i) => ({ date: startOfDay(addDays(now, i)), sessions: [] }));
 
   const sim = [...attempts];
+  const withCold = options.coldStep !== false;
+  const warmOpts: EngineOptions = { ...options, track: 'warm' };
+  const coldOpts: EngineOptions = { ...options, track: 'cold' };
   let clock = now;
   // Enough iterations for several short absences a day over the whole horizon
   for (let guard = 0; guard < Math.max(60, days * 15); guard++) {
-    const rec = recommend(sim, clock, undefined, options);
+    const rec = recommend(sim, clock, undefined, warmOpts);
     let at = new Date(Math.max(clock.getTime(), rec.earliestNext.getTime()));
     if (at.getHours() < EARLIEST_HOUR || (!sameDay(at, clock) && at.getHours() < usualHour)) {
       // First session of a new day: use the usual training hour
@@ -704,8 +778,18 @@ export function forecast(
     if (at.getTime() >= end.getTime()) break;
 
     const day = out.find((d) => sameDay(d.date, at));
-    day?.sessions.push({ at, targetSec: rec.targetSec, kind: rec.kind });
-    sim.push({ id: `forecast-${guard}`, startedAt: at.toISOString(), durationSec: rec.targetSec, events: [] });
+
+    // The day's cold step comes first, then warm-ups, then the main absence
+    const coldDoneToday = sim.some((a) => startOf(a) === 'cold' && sameDay(new Date(a.startedAt), at));
+    if (withCold && !coldDoneToday) {
+      const cold = recommend(sim, at, undefined, coldOpts);
+      day?.sessions.push({ at, targetSec: cold.targetSec, kind: cold.kind, track: 'cold' });
+      sim.push({ id: `forecast-cold-${guard}`, startedAt: at.toISOString(), durationSec: cold.targetSec, events: [], start: 'cold' });
+      at = new Date(at.getTime() + cold.targetSec * 1000 + FORECAST_WARMUP_GAP * 1000);
+    }
+
+    day?.sessions.push({ at, targetSec: rec.targetSec, kind: rec.kind, track: 'warm' });
+    sim.push({ id: `forecast-${guard}`, startedAt: at.toISOString(), durationSec: rec.targetSec, events: [], start: 'warm' });
     clock = new Date(at.getTime() + rec.targetSec * 1000);
   }
   return out;
@@ -721,6 +805,7 @@ export function forecastGoal(
   let sessions = 0;
   for (const day of forecast(attempts, now, maxDays, options)) {
     for (const s of day.sessions) {
+      if (s.track !== 'warm') continue;
       sessions++;
       if (s.kind === 'goal') return { at: s.at, sessions };
     }

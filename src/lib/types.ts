@@ -21,6 +21,16 @@ export interface StressEvent {
   lastedSec?: number;
 }
 
+/** cold = the absence started without any warm-up absences first; warm = after warm-ups */
+export type StartKind = 'cold' | 'warm';
+
+/** A short practice absence done right before the main absence */
+export interface WarmUp {
+  id: string;
+  durationSec: number;
+  events: StressEvent[];
+}
+
 export interface Attempt {
   id: string;
   /** ISO timestamp of when you left */
@@ -29,13 +39,36 @@ export interface Attempt {
   durationSec: number;
   events: StressEvent[];
   notes?: string;
+  /** Missing on logs made before cold/warm tracking existed: those count as 'warm' */
+  start?: StartKind;
+  /** Warm-ups done (and timed) before this absence, if tracked */
+  warmups?: WarmUp[];
 }
+
+export function startOf(a: Attempt): StartKind {
+  return a.start ?? 'warm';
+}
+
+export type LiveKind = 'cold' | 'warmup' | 'main';
 
 export interface LiveSession {
   startedAt: string;
   events: StressEvent[];
   targetSec?: number;
+  /** Missing on sessions started before cold/warm tracking: treated as 'main' */
+  kind?: LiveKind;
 }
+
+/** Warm-ups recorded so far in the current sitting, waiting for the main absence */
+export interface Sitting {
+  startedAt: string;
+  warmups: WarmUp[];
+}
+
+export const START_LABEL: Record<StartKind, string> = {
+  cold: 'Cold',
+  warm: 'After warm-ups',
+};
 
 export interface AppData {
   version: 1;
@@ -45,6 +78,9 @@ export interface AppData {
   live?: LiveSession | null;
   /** Plan 2 rest days a week (DeMartini). Undefined = on. */
   restDays?: boolean;
+  /** Plan a short cold absence at the start of each training day. Undefined = on. */
+  coldStep?: boolean;
+  sitting?: Sitting | null;
 }
 
 export const VOCAL_KINDS: VocalKind[] = ['whine', 'bark', 'howl'];

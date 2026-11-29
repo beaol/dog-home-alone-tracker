@@ -20,7 +20,10 @@ export type SourceId =
   | 'demartini-less'
   | 'demartini-regress'
   | 'demartini-slow'
-  | 'demartini-quiet';
+  | 'demartini-quiet'
+  | 'overall'
+  | 'naismith-warmups'
+  | 'amat';
 
 export const SOURCES: Record<SourceId, Source> = {
   aspca: {
@@ -111,6 +114,7 @@ export const SOURCES: Record<SourceId, Source> = {
       'Regressions are “normal when working through any behavior modification plan” and often come before a jump in progress.',
       'The threshold is “whatever duration and difficulty that the dog can handle at that time.” Adjust duration to match it, e.g. a few days of shorter absences.',
       'Change one thing at a time so you know what helped.',
+      'Warm-ups are one of the things to adjust: “Does the dog need to have additional warm-up exercises worked into the criteria … might we need to drop a few warm-ups?”',
     ],
   },
   'demartini-slow': {
@@ -133,6 +137,37 @@ export const SOURCES: Record<SourceId, Source> = {
       '“You are not looking for a single ‘tell,’ you are looking for patterns and trends.”',
       '“A whine in one dog may signal rising distress. A whine in another may simply be communication or anticipation.”',
       'Video recording absences gives insight you can’t get in the moment. Ask what changed just before a sign appeared.',
+    ],
+  },
+  overall: {
+    id: 'overall',
+    org: 'Karen Overall, veterinary behaviourist',
+    title: 'Protocol for understanding and treating dogs with separation anxiety',
+    authors: 'From Overall KL: Manual of Clinical Behavioral Medicine for Dogs and Cats (Elsevier, 2013)',
+    url: 'https://www.karenoverall.com/wp-content/uploads/2020/06/Protocol-for-understanding-treating-dogs-with-separation-anxiety_Overall.pdf',
+    points: [
+      '“For many dogs who become panicky, leaving is not the problem. The problem is the panic and that may start as soon as their human signals in any way that they may leave.”',
+      '“In profound cases of separation anxiety, the cues may matter less than the actual absence.” Practising around departure cues “may not generalize to not being distressed when left … spend it teaching the dog that being left is okay.”',
+      'In controlled double-blind studies, “medication has been shown to speed the rate of recovery” compared with behaviour modification alone.',
+    ],
+  },
+  'naismith-warmups': {
+    id: 'naismith-warmups',
+    org: 'Separation Anxiety Heroes (Julie Naismith)',
+    title: 'Warm ups',
+    url: 'https://separation-anxiety-heroes.helpwise.help/articles/225709-warm-ups',
+    points: [
+      'The training app generates warm-ups automatically before the main absence.',
+      'How many warm-ups a dog needs is “very dog dependent” and “there’s no right or wrong”; some dogs prefer fewer, some more.',
+    ],
+  },
+  amat: {
+    id: 'amat',
+    org: 'Amat et al., Animal Welfare (2014)',
+    title: 'Separation anxiety in dogs: the implications of predictability and contextual fear for behavioural treatment',
+    url: 'https://www.cambridge.org/core/journals/animal-welfare/article/separation-anxiety-in-dogs-the-implications-of-predictability-and-contextual-fear-for-behavioural-treatment/C9D6C7BEF4CD7E6002316A6C001CA55F',
+    points: [
+      'Argues that unpredictable departures can increase anxiety and that keeping consistent signals of departure may help. A discussion paper, not an experiment.',
     ],
   },
 };

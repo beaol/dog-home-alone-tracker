@@ -38,20 +38,28 @@ export function ForecastDayList({ days, now, dog }: { days: ForecastDay[]; now: 
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             {d.sessions.length === 0 ? (
-              <Text style={{ color: t.textSecondary, fontSize: 15 }}>Rest day</Text>
+              <Text style={{ color: t.textSecondary, fontSize: 15 }}>
+                {dayLabel(d.date, now) === 'Today' ? 'No more today' : 'Rest day'}
+              </Text>
             ) : (
               d.sessions.map((s, k) => (
                 <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                  <Text style={{ color: t.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{formatDuration(s.targetSec)}</Text>
+                  <Text style={{ color: t.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+                    {s.track === 'cold' ? <Text style={{ color: t.textSecondary, fontWeight: '500' }}>Cold </Text> : null}
+                    {formatDuration(s.targetSec)}
+                  </Text>
                   <Text style={{ color: s.kind === 'increase' || s.kind === 'goal' ? t.goodText : t.textSecondary, fontSize: 13 }}>
                     {KIND_WORD[s.kind]}
                   </Text>
                 </View>
               ))
             )}
-            {d.sessions.length > 1 && (
+            {d.sessions.some((s) => s.track === 'cold') && (
+              <Text style={{ color: t.textMuted, fontSize: 12 }}>Cold absence first, then warm-ups, then the main absence</Text>
+            )}
+            {d.sessions.filter((s) => s.track === 'warm').length > 1 && (
               <Text style={{ color: t.textMuted, fontSize: 12 }}>
-                {d.sessions.length} absences, at least 5 min apart, once {dog} is relaxed
+                {d.sessions.filter((s) => s.track === 'warm').length} main absences, at least 5 min apart, once {dog} is relaxed
               </Text>
             )}
           </View>

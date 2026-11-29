@@ -27,7 +27,8 @@ export function ForecastView({ attempts, dog, options }: { attempts: Attempt[]; 
 
   const days = useMemo(() => forecast(attempts, now, rangeDays, options), [attempts, now, rangeDays, options]);
   const goal = useMemo(() => forecastGoal(attempts, now, options), [attempts, now, options]);
-  const sessions = days.flatMap((d) => d.sessions);
+  const sessions = days.flatMap((d) => d.sessions).filter((x) => x.track === 'warm');
+  const coldSessions = days.flatMap((d) => d.sessions).filter((x) => x.track === 'cold');
   const trainingDays = days.filter((d) => d.sessions.length).length;
   const first = sessions[0];
   const longest = sessions.reduce((m, s) => Math.max(m, s.targetSec), 0);
@@ -50,8 +51,14 @@ export function ForecastView({ attempts, dog, options }: { attempts: Attempt[]; 
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
         <Stat label="Next session" value={first ? formatDuration(first.targetSec) : '–'} />
         <Stat label={`Longest in ${RANGES.find((r) => r.days === rangeDays)?.label}`} value={longest ? formatDuration(longest) : '–'} />
-        <Stat label="Absences" value={String(sessions.length)} />
+        <Stat label="Main absences" value={String(sessions.length)} />
         <Stat label="Training days" value={`${trainingDays} of ${rangeDays}`} />
+        {coldSessions.length > 0 && (
+          <Stat
+            label="Cold step"
+            value={`${formatDuration(coldSessions[0].targetSec)} → ${formatDuration(coldSessions[coldSessions.length - 1].targetSec)}`}
+          />
+        )}
       </View>
 
       <Card>
@@ -92,7 +99,7 @@ function WeekList({ days, now, dog }: { days: ForecastDay[]; now: Date; dog: str
     <View>
       {weeks.map((w, i) => {
         const s = w.flatMap((d) => d.sessions);
-        const main = s.filter((x) => x.kind !== 'easy');
+        const main = s.filter((x) => x.track === 'warm' && x.kind !== 'easy');
         const from = main[0]?.targetSec;
         const to = main[main.length - 1]?.targetSec;
         return (
